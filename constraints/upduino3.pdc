@@ -1,0 +1,47 @@
+# upduino3.pdc - physical constraints for the AM radio on a UPduino 3.0 (iCE40UP5K-SG48).
+# UPduino header label gpio_N is FPGA package pin N. Pinout:
+#   https://upduino.readthedocs.io/en/latest/features/specs.html
+# Do not use pins 14-17 (configuration flash SPI) or 35 (PLL input, see pll_48m.sv).
+
+# 12 MHz board oscillator on gpio_20 (global input G3). Needs jumper R16 shorted, qSPI jumpers open.
+ldc_set_location -site {20} [get_ports clk_12m]
+ldc_set_port -iobuf {IO_TYPE=LVCMOS33} [get_ports clk_12m]
+
+# Comparator front end
+ldc_set_location -site {21} [get_ports comp_in]
+ldc_set_location -site {19} [get_ports fb_out]
+ldc_set_port -iobuf {IO_TYPE=LVCMOS33} [get_ports comp_in]
+ldc_set_port -iobuf {IO_TYPE=LVCMOS33} [get_ports fb_out]
+
+# Audio (sigma-delta DAC) and self-test carrier
+ldc_set_location -site {18} [get_ports audio_out]
+ldc_set_location -site {13} [get_ports test_tx]
+ldc_set_port -iobuf {IO_TYPE=LVCMOS33} [get_ports audio_out]
+ldc_set_port -iobuf {IO_TYPE=LVCMOS33} [get_ports test_tx]
+
+# Buttons and the test-enable jumper: switch to GND, internal pull-up.
+# On the iCE40UP, Radiant names the pull-up by its strength (100K = the weak pull-up).
+ldc_set_location -site {23} [get_ports btn_up]
+ldc_set_location -site {25} [get_ports btn_down]
+ldc_set_location -site {26} [get_ports test_en_n]
+ldc_set_port -iobuf {IO_TYPE=LVCMOS33 PULLMODE=100K} [get_ports btn_up]
+ldc_set_port -iobuf {IO_TYPE=LVCMOS33 PULLMODE=100K} [get_ports btn_down]
+ldc_set_port -iobuf {IO_TYPE=LVCMOS33 PULLMODE=100K} [get_ports test_en_n]
+
+# PC link: on-board traces to the FT232H USB chip (no wiring). These are configuration-flash
+# pins, free for user logic once the FPGA has configured. Pin 14 = FT232H ADBUS1 (RXD in serial
+# mode, via R12), pin 15 = ADBUS0 (TXD, R9 pull-up). Pins 16 (flash CS#, R8 pull-up) and 17
+# stay unused so the flash remains deselected.
+ldc_set_location -site {14} [get_ports pc_tx]
+ldc_set_location -site {15} [get_ports pc_rx]
+ldc_set_port -iobuf {IO_TYPE=LVCMOS33} [get_ports pc_tx]
+ldc_set_port -iobuf {IO_TYPE=LVCMOS33} [get_ports pc_rx]
+# Pin 17 (ADBUS2, flash data out): driven only by the MILESTONE 99 diagnostic, else high-Z.
+ldc_set_location -site {17} [get_ports pc_aux]
+ldc_set_port -iobuf {IO_TYPE=LVCMOS33} [get_ports pc_aux]
+
+# RGB LED, driven by the RGB hard IP (open-drain current sinks). These pins are fixed:
+# RGB0 = 39, RGB1 = 40, RGB2 = 41. Colours as observed on this board: 39 red, 40 green, 41 blue.
+ldc_set_location -site {39} [get_ports led_r]
+ldc_set_location -site {40} [get_ports led_g]
+ldc_set_location -site {41} [get_ports led_b]

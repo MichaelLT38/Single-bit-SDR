@@ -1,0 +1,25 @@
+# Radiant builds (regenerate with make bit). These files record local paths, user and host names.
+build/
+
+# Questa simulation libraries, logs and transcripts (regenerate with make sim / make lint)
+sim/work/
+sim/lib/
+sim/lint_work/
+sim/out/
+transcript
+*.wlf
+modelsim.ini
+
+# Python
+__pycache__/
+*.pyc
+
+# Schematic previews; the finished PDF lives in instructions/
+scratch/schematic/preview_p*.png
+scratch/schematic/*.pdf
+
+# Editor, OS and local tool settings
+.vscode/
+.claude/
+.DS_Store
+Thumbs.db
