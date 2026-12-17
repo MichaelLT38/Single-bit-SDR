@@ -23,7 +23,9 @@ module cic_decim #(
     parameter int unsigned W_IN  = 8,
     parameter int unsigned LOG2R = 11,
     parameter int unsigned N     = 3,
-    parameter int unsigned W_OUT = 16
+    parameter int unsigned W_OUT = 16,
+    parameter int unsigned GUARD = 9,   // comb bits kept below the output (>= 1)
+    parameter int unsigned SPLIT = 21   // low-half width of the split-carry integrators
 ) (
     input  logic                    clk,
     input  logic                    rst,
@@ -34,10 +36,9 @@ module cic_decim #(
 );
 
   localparam int unsigned W     = W_IN + N * LOG2R;  // 41: integrator width
-  localparam int unsigned WC    = W_OUT + 9;         // 25: comb width after pruning
+  localparam int unsigned WC    = W_OUT + GUARD;     // 25: comb width after pruning
   localparam int unsigned PRUNE = W - WC;            // 16 low bits dropped before the combs
 
-  localparam int unsigned SPLIT = 21;               // low-half width of each integrator
   localparam int unsigned WH    = W - SPLIT;        // high-half width
 
   logic [SPLIT-1:0] lo [N];  // integrator low halves (current)

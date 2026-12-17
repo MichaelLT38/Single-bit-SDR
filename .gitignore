@@ -14,12 +14,16 @@ modelsim.ini
 __pycache__/
 *.pyc
 
-# Schematic previews; the finished PDF lives in instructions/
-scratch/schematic/preview_p*.png
-scratch/schematic/*.pdf
+# Working files: schematic generator, design-manual sources, Synplify runs, previews.
+# The finished PDFs live in instructions/.
+scratch/
 
 # Editor, OS and local tool settings
 .vscode/
 .claude/
 .DS_Store
 Thumbs.db
+
+# Synplify GUI logs and the Questa library used for the manual's data
+stdout*.log
+sim/manual_work/

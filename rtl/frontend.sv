@@ -13,7 +13,8 @@
 // 2 force fb low, 3 force fb high. Forcing fb low/high pushes -IN to 0 V / 3.3 V, so a working
 // comparator must answer with all ones / all zeros (density 100 % / 0 %).
 module frontend #(
-    parameter int USE_IO_PRIMS = 1
+    parameter int USE_IO_PRIMS = 1,
+    parameter int WIN_BITS     = 16  // density window = 2^WIN_BITS samples (>= 8)
 ) (
     input  logic       clk,
     input  logic       rst,
@@ -21,7 +22,7 @@ module frontend #(
     input  logic       comp_pin,       // comparator output pin
     output logic       fb_pin,         // threshold feedback pin
     output logic       bit_out,        // sampled bit: 1 = +1, 0 = -1
-    output logic [7:0] density         // ones in the last 2^16 samples, scaled to 0..255
+    output logic [7:0] density         // ones in the last window, scaled to 0..255
 );
 
   logic s_io;  // sample from the I/O flip-flop
@@ -49,10 +50,10 @@ module frontend #(
 
   always_ff @(posedge clk) bit_out <= s_io;  // second register, in the fabric
 
-  // Bit density: count ones over 2^16 samples. A healthy front end sits near 50 % (128);
+  // Bit density: count ones over 2^WIN_BITS samples. A healthy front end sits near 50 % (128);
   // far from it means the bias or the feedback is wrong.
-  logic [15:0] window;
-  logic [16:0] ones;
+  logic [WIN_BITS-1:0] window;
+  logic [WIN_BITS:0]   ones;
   always_ff @(posedge clk) begin
     if (rst) begin
       window  <= '0;
@@ -61,8 +62,8 @@ module frontend #(
     end else begin
       window <= window + 1'b1;
       if (window == '1) begin
-        density <= ones[16] ? 8'd255 : ones[15:8];
-        ones    <= {16'd0, bit_out};
+        density <= ones[WIN_BITS] ? 8'd255 : ones[WIN_BITS-1 -: 8];
+        ones    <= (WIN_BITS + 1)'(bit_out);
       end else begin
         ones <= ones + bit_out;
       end

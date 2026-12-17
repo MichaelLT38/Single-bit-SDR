@@ -14,6 +14,8 @@ to build on the breadboard is the comparator front end. Wiring:
 The design is SystemVerilog, built with **Lattice Radiant** (Synplify Pro synthesis) and
 simulated with **Questa**. The full specification is
 [instructions/upduino-am-radio-build-prompt.md](instructions/upduino-am-radio-build-prompt.md).
+How each part of the design works, from the math to Synplify's RTL and technology views:
+[instructions/upduino-am-radio-design-manual.pdf](instructions/upduino-am-radio-design-manual.pdf).
 
 ## Status
 
@@ -176,6 +178,5 @@ scripts/      build.tcl (Radiant), upduino3.xcf (programmer setup), report.py, p
               run_sim.py, link_test.py, ftdi_reset.py, pin_diag.py,
               tuning.py (tuning word for any frequency), gen_sincos.py
 instructions/ the build specification and the wiring PDF
-scratch/      working files (the schematic generator: scratch/schematic/make_schematic.py)
 build/        generated Radiant projects and bitstreams
 ```
