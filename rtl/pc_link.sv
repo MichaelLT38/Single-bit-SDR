@@ -19,6 +19,8 @@
 //                         oscillator.
 //   'E' (0x45) + 1 byte   test transmitter off (0) or on (1)
 //   'F' (0x46) + 1 byte   feedback mode (frontend.sv): 0 normal, 1 inverted, 2 low, 3 high
+//   'B' (0x42) + 1 byte   test-pin idle level (test_tx.sv): 0..4 = 0/25/50/75/100 % high, which
+//                         shifts the comparator's +IN bias through R5
 module pc_link (
     input  logic               clk,
     input  logic               rst,
@@ -37,6 +39,8 @@ module pc_link (
     output logic               test_cmd_valid,
     output logic        [1:0]  fb_cmd,
     output logic               fb_cmd_valid,
+    output logic        [2:0]  bias_cmd,
+    output logic               bias_cmd_valid,
     // UART byte interface
     input  logic        [7:0]  rx_data,
     input  logic               rx_valid,
@@ -114,7 +118,7 @@ module pc_link (
   end
 
   // ---------------- receive commands
-  typedef enum logic [1:0] {IDLE, TW_BYTES, TEST_BYTE, FB_BYTE} rx_state_t;
+  typedef enum logic [2:0] {IDLE, TW_BYTES, TEST_BYTE, FB_BYTE, BIAS_BYTE} rx_state_t;
   rx_state_t state;
   logic [1:0] nbytes;
   logic [31:0] tw_shift;
@@ -123,6 +127,7 @@ module pc_link (
     tw_cmd_valid   <= 1'b0;
     test_cmd_valid <= 1'b0;
     fb_cmd_valid   <= 1'b0;
+    bias_cmd_valid <= 1'b0;
     if (rst) begin
       state <= IDLE;
     end else if (rx_valid) begin
@@ -135,6 +140,8 @@ module pc_link (
             state <= TEST_BYTE;
           end else if (rx_data == 8'h46) begin
             state <= FB_BYTE;
+          end else if (rx_data == 8'h42) begin
+            state <= BIAS_BYTE;
           end
         end
         TW_BYTES: begin
@@ -155,6 +162,11 @@ module pc_link (
           fb_cmd       <= rx_data[1:0];
           fb_cmd_valid <= 1'b1;
           state        <= IDLE;
+        end
+        BIAS_BYTE: begin
+          bias_cmd       <= (rx_data > 8'd4) ? 3'd4 : rx_data[2:0];
+          bias_cmd_valid <= 1'b1;
+          state          <= IDLE;
         end
         default: state <= IDLE;
       endcase

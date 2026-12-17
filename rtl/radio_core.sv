@@ -46,6 +46,8 @@ module radio_core #(
   logic tw_cmd_valid, test_cmd, test_cmd_valid, test_pc;
   logic [1:0] fb_cmd, fb_mode;
   logic fb_cmd_valid;
+  logic [2:0] bias_cmd, bias_level;
+  logic bias_cmd_valid;
 
   // tuning word and test-transmitter control from the PC
   always_ff @(posedge clk) begin
@@ -53,7 +55,9 @@ module radio_core #(
       tw      <= DEFAULT_TW;
       test_pc <= 1'b0;
       fb_mode <= {1'b0, FB_INVERT[0]};
+      bias_level <= 3'd0;
     end else begin
+      if (bias_cmd_valid) bias_level <= bias_cmd;
       if (tw_cmd_valid) tw <= tw_cmd;
       if (fb_cmd_valid) fb_mode <= fb_cmd;
       if (test_cmd_valid) test_pc <= test_cmd;
@@ -90,7 +94,7 @@ module radio_core #(
   );
 
   test_tx #(.USE_IO_PRIMS(USE_IO_PRIMS)) u_test_tx (
-      .clk(clk), .rst(rst), .tw(tw), .enable(test_on), .pin(test_pin)
+      .clk(clk), .rst(rst), .tw(tw), .enable(test_on), .idle_level(bias_level), .pin(test_pin)
   );
 
   sd_dac #(.USE_IO_PRIMS(USE_IO_PRIMS)) u_sd_dac (
@@ -101,7 +105,8 @@ module radio_core #(
       .clk(clk), .rst(rst), .audio(audio), .audio_valid(audio_valid), .carrier(carrier),
       .density(density), .clip(clip), .test_on(test_on), .meter(meter), .tw_cmd(tw_cmd),
       .tw_cmd_valid(tw_cmd_valid), .test_cmd(test_cmd), .test_cmd_valid(test_cmd_valid),
-      .fb_cmd(fb_cmd), .fb_cmd_valid(fb_cmd_valid),
+      .fb_cmd(fb_cmd), .fb_cmd_valid(fb_cmd_valid), .bias_cmd(bias_cmd),
+      .bias_cmd_valid(bias_cmd_valid),
       .rx_data(link_rx_data), .rx_valid(link_rx_valid), .tx_data(link_tx_data),
       .tx_valid(link_tx_valid), .tx_ready(link_tx_ready)
   );

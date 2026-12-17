@@ -211,6 +211,10 @@ class Link:
         low_clocks = (v2 - v1) % (1 << 24)
         return low_clocks * BAUD / (9 * n)
 
+    def send_bias(self, level):
+        """Test-pin idle level 0..4 (0/25/50/75/100 % high): shifts +IN's bias through R5."""
+        self._write(b"B" + bytes([level]))
+
     def send_fb(self, mode):
         """Feedback mode: 0 normal, 1 inverted, 2 force low, 3 force high."""
         self._write(b"F" + bytes([mode]))
