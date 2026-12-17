@@ -1,182 +1,168 @@
-# UPduino 3.0 one-bit AM radio
+# Single-bit SDR: an AM radio in a small FPGA
 
-An AM broadcast receiver (530–1700 kHz) built in an iCE40UP5K FPGA on a UPduino 3.0. A fast
-comparator turns the antenna signal into a 1-bit stream sampled at 48 MHz, and the FPGA does
-all the radio processing after that: tuning (NCO and mixer), filtering and decimation (CIC),
-AM detection (CORDIC envelope), volume levelling (AGC) and audio output (sigma-delta DAC).
-It powers up on **WHIO 1290 kHz** (Dayton, Ohio).
+A software-defined AM broadcast receiver (530–1700 kHz) built on a **UPduino 3.0**
+(Lattice iCE40UP5K). A single fast comparator turns the antenna signal into **one bit**, sampled
+48 million times a second; the FPGA does everything else: tuning, filtering, decimation and AM
+detection. The audio streams to the PC over the board's own USB cable, so the only circuit on the
+breadboard is the comparator.
 
-**No speaker needed:** the FPGA streams the audio to a small Python app on the PC over the
-UPduino's own USB cable, and the app sends tuning commands back the same way. The only thing
-to build on the breadboard is the comparator front end. Wiring:
-[instructions/upduino-am-radio-wiring.pdf](instructions/upduino-am-radio-wiring.pdf).
+![The receiver on the breadboard: a UPduino 3.0 and a TLV3501 comparator on a SOIC adapter](docs/images/board.jpg)
 
-The design is SystemVerilog, built with **Lattice Radiant** (Synplify Pro synthesis) and
-simulated with **Questa**. The full specification is
-[instructions/upduino-am-radio-build-prompt.md](instructions/upduino-am-radio-build-prompt.md).
-How each part of the design works, from the math to Synplify's RTL and technology views:
-[instructions/upduino-am-radio-design-manual.pdf](instructions/upduino-am-radio-design-manual.pdf).
+![Signal chain: antenna, comparator, then inside the FPGA a 1-bit front end, NCO and mixer, two CIC decimators, a CORDIC envelope detector, DC removal and AGC, and a 3 Mbaud link to the PC app](docs/images/signal-chain.png)
 
-## Status
+- **One bit in, audio out.** With the antenna noise as dither, the comparator's sign carries the
+  radio signal on average, and decimating by 2048 recovers it.
+- **A classic digital down-converter, in about 2,300 LUTs:** NCO and quadrature mixer, 3-stage
+  CIC decimators, a CORDIC magnitude, DC removal and AGC. No multipliers and no DSP blocks.
+- **SystemVerilog, Lattice Radiant (Synplify Pro), Questa.** Every block has a self-checking
+  testbench, and the whole chain is verified end to end in simulation.
+- **Tunes from the PC.** A small Python app plays the audio, tunes the radio, and measures the
+  board's clock against the USB chip's crystal, so tuning stays accurate even on the FPGA's internal
+  oscillator.
 
-| Milestone | What it adds | State |
-|---|---|---|
-| M0 | PLL 12 → 48 MHz, 1 Hz heartbeat on the green LED, PC link echo test | built; board check pending |
-| M1 | 1 kHz test tone streamed to the PC app | folded into M2 (`radio.py --test`) |
-| M2 | Full receiver + built-in test transmitter (loopback) | built and simulated; needs a working comparator |
-| M3 | Antenna, listen to 1290 kHz | not started |
-| M4 | Tuning from the PC app (buttons optional) | not started |
-| M5 | FIR channel filter, AGC tuning (optional) | not started |
-| M6 | On-chip comparator experiment (optional) | not started |
+## How it works
 
-## 1. Prepare the board
+The station's carrier is mixed down to 0 Hz by multiplying the bit stream by a complex
+exponential from the NCO. A one-bit sample times a sine is just "the sine or its negative", so the
+mixer needs no multiplier. The CIC filters then keep a narrow band around 0 Hz and reduce the rate
+from 48 MHz to 23.4 kHz.
 
-1. **Short jumper R16** (the OSC jumper, a solder bridge across the R16 pads). This connects
-   the UPduino's 12 MHz oscillator to FPGA pin gpio_20, which the design uses as its clock.
-   Without it nothing runs. Leave the qSPI jumpers **open**: qSPI also uses gpio_20.
-   (Designs that run from the chip's internal oscillator don't need R16, but that oscillator
-   is only ±10 % accurate: fine for a blinking LED, far too poor to tune a station.)
-2. **Silkscreen bug:** on the UPduino 3.0 the header labels for **GND** and **12M** (positions
-   41 and 42) are swapped on the silkscreen. The online pinout is correct:
-   https://upduino.readthedocs.io/en/latest/features/specs.html
-3. Plug the board into USB. That's all M0 needs; no other wiring yet.
+![Spectra from simulation: the 1290 kHz carrier in the comparator's bit stream, and the same carrier at 0 Hz after the mixer](docs/images/spectrum.png)
 
-## 2. Software
+The whole design, block by block, is explained in the
+**[design manual (PDF, 70 pages)](instructions/upduino-am-radio-design-manual.pdf)**. It starts
+with receiver architectures (superheterodyne, direct conversion, direct sampling) and the math of
+one-bit sampling. Then, for every block, it covers the SystemVerilog, what Synplify Pro made of it,
+and the simulation results. For example, this is Synplify's RTL view of the mixer at a 3-bit
+teaching size. It built `-cos` as an inverter plus an adder, and noticed that bit 0 of `±x` never
+depends on the sign:
 
-1. **Lattice Radiant 2025.2** (or newer) from https://www.latticesemi.com/LatticeRadiant.
-   In the installer, keep **Synplify Pro**, **QuestaSim Lattice OEM**, **Programmer** and the
-   **FTDI USB cable drivers** selected.
-2. **License:** request the free Radiant license from the Lattice website (it is tied to
-   your PC's network adapter address) and save it as `C:\lscc\radiant\<version>\license\license.dat`.
-   Set the environment variable `LM_LICENSE_FILE` to that file. The simulation scripts also set
-   `SALT_LICENSE_SERVER`, which Questa 2025 uses, to the same file.
-3. **GNU Make** for Windows (for example `winget install ezwinports.make`) and **Python 3**.
-4. The Makefile expects Radiant at `C:/lscc/radiant/2025.2.1`. For another location, pass it:
-   `make bit RADIANT=C:/lscc/radiant/2026.1`.
+![Synplify Pro RTL view of the mixer: inverters, +1 adders, 2:1 multiplexers and output registers](docs/images/synplify-rtl-mixer.png)
 
-No Zadig or WinUSB driver is needed: Radiant Programmer uses the normal FTDI driver.
+## Results
 
-## 3. Build, simulate, program
-
-Run these from the project folder in PowerShell (or cmd, or Git Bash):
-
-| Command | What it does |
+| | |
 |---|---|
-| `make bit MILESTONE=0` | Synthesize, place and route, and make the bitstream for milestone 0. Prints resource use and fmax, and copies the bitstream to `build/am_radio.bin` |
-| `make prog` | Program `build/am_radio.bin` into the board's flash (takes about 5 s). The FPGA restarts with the new design |
-| `make sim` | Run every unit testbench in Questa (each prints PASS or FAIL) |
-| `make lint` | Compile all RTL with Questa's lint checks |
-| `python scripts/link_test.py` | Check the USB serial link to the FPGA (M0 build echoes bytes back) |
-| `python scripts/ftdi_reset.py` | Put the USB chip back in serial mode (`make prog` does this for you) |
-| `make bit MILESTONE=99` then `python scripts/pin_diag.py` | Diagnostic: checks the 12 MHz clock, the PLL and the USB link pins one by one |
-| `make report MILESTONE=0` | Print the resource and timing summary again |
-| `make clean` | Delete everything generated |
+| Reception | WHIO (1290 kHz) heard on a wire antenna: readable with difficulty, about R3 S2, right at the noise floor. WHIO and WING (1410 kHz) stand out as the strongest carriers in a band scan |
+| Simulation | a 1290 kHz AM signal in noise decodes to a 1 kHz tone at 22 dB SNR |
+| PC link | 3 Mbaud, 0 dropped or corrupted frames in testing |
+| FPGA | 2270 LUTs (43 %), 1341 flip-flops, 1 block RAM, 0 DSP blocks; meets 48 MHz at 100 °C |
 
-Options: `FREQ_KHZ=700` sets the power-on station (milestones 2–4), `FB_INVERT=1` flips the
-comparator feedback if the comparator inputs are wired the other way round.
+**Limitations, honestly:** sensitivity is modest, and as in any one-bit receiver a strong signal
+suppresses weaker ones nearby. There is no channel filter beyond the CIC yet, so adjacent stations
+bleed through. On the internal oscillator, tuning is accurate to a few hundred hertz, fine for AM
+but not for SSB.
 
-Each build is a normal Radiant project: open `build/m0/am_radio.rdf` in the Radiant GUI to
-look at timing paths, placement, or the reports.
+## Hardware
 
-## 4. Listening on the PC
+![The comparator front end](docs/images/wiring.png)
 
-1. `make bit MILESTONE=3` (add `USE_HSOSC=1` if jumper R16 is not bridged: the board then runs
-   from its internal oscillator, and the app corrects the tuning for it), then `make prog`.
-2. `python scripts/radio.py --probe` checks the comparator wiring and says what is wrong if
-   it is not working.
-3. `python scripts/radio.py` (or `python scripts/radio.py 700` for another station) plays the
-   radio through the PC's speakers. Keys: Up/Down tune 10 kHz, `f` type a frequency, `t` test
-   tone on/off, `+`/`-` volume, `q` quit. `--test` starts with the built-in 1 kHz test
-   transmitter on, which needs no antenna. Needs `pip install sounddevice pyserial numpy`.
-
-Close the app before running `make prog`: they cannot share the USB port.
-
-## 5. What to expect at each milestone
-
-**M0, heartbeat and link.** `make bit MILESTONE=0`, then `make prog`. The RGB LED blinks
-**green**, on for 0.5 s and off for 0.5 s (exactly 1 Hz). To check the rate, count blinks
-against a clock for 60 seconds: you should count 60. Then run `python scripts/link_test.py`:
-it should print `LINK OK`, and the LED flashes blue while it runs.
-- Exactly 1 Hz proves the 12 MHz oscillator (jumper R16) and the PLL work.
-- No blink at all: R16 is not shorted, or the PLL never locked. `make bit MILESTONE=99`,
-  `make prog`, `python scripts/pin_diag.py` tells which.
-- If the blink is not green, your board's LED colour order differs: see the pin map below.
-
-## 6. Pin map
-
-| Signal | UPduino pin | Direction | Notes |
-|---|---|---|---|
-| `clk_12m` | gpio_20 | in | 12 MHz oscillator, needs R16 shorted |
-| `comp_in` | gpio_21 | in | Comparator output (M2 on) |
-| `fb_out` | gpio_19 | out | Comparator threshold feedback (M2 on) |
-| `audio_out` | gpio_18 | out | Sigma-delta audio for an optional speaker |
-| `test_tx` | gpio_13 | out | Built-in test transmitter (M2 on) |
-| `btn_up` | gpio_23 | in | Button to GND, internal pull-up (optional) |
-| `btn_down` | gpio_25 | in | Button to GND, internal pull-up (optional) |
-| `test_en_n` | gpio_26 | in | Jumper to GND turns the test transmitter on (optional) |
-| `pc_tx` | pin 14 | out | Serial to the PC, on the board (no wire) |
-| `pc_rx` | pin 15 | in | Serial from the PC, on the board (no wire) |
-| `led_r` / `led_g` / `led_b` | 39 / 40 / 41 | out | RGB LED (see the note below) |
-
-**LED colour order:** the UPduino documentation gives green on 39, blue on 40 and red on 41,
-but a board has been observed with red on 39, green on 40 and blue on 41, and this build uses
-that order. If your M0 blink is not green, swap the `RGB0PWM`/`RGB1PWM`/`RGB2PWM` signals in
-`rtl/top.sv`.
-
-**The PC link uses configuration-flash pins.** Pins 14 and 15 are wired on the board to the
-FT232H USB chip, and after configuration the FPGA uses them as a 3 Mbaud serial link. Pin 16
-(flash chip select) and pin 17 are never driven, and the PC software opens the port with DTR
-off, so the flash stays deselected. gpio_35 (PLL input) is deliberately left unused.
-
-## 7. Parts list (for M2 onward)
-
-The full schematic, build steps and header map are in
-[instructions/upduino-am-radio-wiring.pdf](instructions/upduino-am-radio-wiring.pdf).
-The speaker parts, buttons and test jumper below are optional now that the PC app plays the
-audio and tunes the radio.
+About a dozen parts around a TI TLV3501 comparator. The full schematic, build steps, parts
+list and header map are in
+**[the wiring PDF](instructions/upduino-am-radio-wiring.pdf)**.
 
 | Qty | Part | Purpose |
 |---|---|---|
-| 1 | TI TLV3501 (SOIC-8) + SOIC-8-to-DIP adapter | 1-bit sampler (a TLV3601 also works) |
-| 1 | BAT54S on a SOT-23 adapter, or 2× BAT85 (through-hole) | Input protection clamp |
-| 4 | 10 kΩ resistor | Bias ×2, feedback ×1, spare |
-| 2 | 1 kΩ resistor | Input series, audio filter |
-| 1 | 100 kΩ resistor | Test-signal injection |
-| 1 | 220 pF C0G ceramic capacitor | Feedback integrator |
-| 1 | 22 nF capacitor | Audio filter |
-| 2 | 100 nF capacitor | Antenna coupling, decoupling |
-| 1 | 1 µF capacitor | Decoupling |
-| 1 | 10 µF capacitor | Audio DC block |
-| 2 | Momentary push buttons | Tune up / down |
-| — | Breadboard, jumper wires, 10–20 m of insulated wire for the antenna, a powered PC speaker (or a PAM8403 / LM386 amplifier module) | |
+| 1 | TI TLV3501 (SOIC-8) + SOIC-8-to-DIP adapter | the 1-bit sampler (a TLV3601 also works) |
+| 2 | BAT85 Schottky diodes (or 1× BAT54S) | input protection |
+| 1, 3, 1 | 1 kΩ, 10 kΩ, 100 kΩ resistors | input, bias and feedback, test injection |
+| 4 | capacitors: 2× 100 nF, 220 pF C0G, 1 µF | coupling, feedback integrator, decoupling |
+| — | breadboard, jumper wires, 10–20 m of wire | antenna and counterpoise |
 
-M1 needs no parts at all: the test tone plays through the PC app.
+**Board preparation:** short jumper **R16** on the UPduino to connect its 12 MHz oscillator to
+gpio_20 (leave the qSPI jumpers open). Without it, build with `USE_HSOSC=1` to run on the internal
+oscillator; the PC app corrects the tuning. On the UPduino 3.0 the silkscreen swaps the **GND**
+and **12M** labels (header positions 41 and 42); the
+[online pinout](https://upduino.readthedocs.io/en/latest/features/specs.html) is correct.
 
-## 8. Troubleshooting
+## Quick start
+
+**Software:** [Lattice Radiant](https://www.latticesemi.com/LatticeRadiant) 2025.2 or newer
+(install Synplify Pro, QuestaSim Lattice OEM, the Programmer and the FTDI cable drivers) with its
+free license, GNU Make, and Python 3 with `pip install pyserial numpy sounddevice`.
+
+```
+make bit MILESTONE=3            # synthesize, place and route, bitstream (add USE_HSOSC=1 without R16)
+make prog                       # program the board's flash
+python scripts/radio.py --probe # check the comparator wiring
+python scripts/radio.py         # listen; or: python scripts/radio.py 700
+```
+
+In the player: **Up/Down** tune 10 kHz, **f** type a frequency, **t** built-in test tone (needs no
+antenna), **+/-** volume, **q** quit. The status line shows the carrier level, the front end's bit
+density and the measured board clock:
+
+```
+ 1290 kHz | carrier  60.1 dB | density 46.7 % | clock  48.05062 MHz |           | drops 0 bad 0 | buf  151 ms
+```
+
+Close the player before running `make prog`: they cannot share the USB port.
+
+### More commands
+
+| Command | What it does |
+|---|---|
+| `make sim` / `make sim-radio` | unit testbenches / end-to-end receiver simulation in Questa |
+| `make lint` | compile all RTL with Questa's lint checks |
+| `make report MILESTONE=3` | resource use and timing of the last build |
+| `make bit MILESTONE=0` | heartbeat build: the LED blinks green at exactly 1 Hz, and the PC link echoes bytes (`python scripts/link_test.py`) |
+| `make bit MILESTONE=99` then `python scripts/pin_diag.py` | diagnostic: checks the 12 MHz clock, the PLL and the USB link pins one by one |
+| `python scripts/ftdi_reset.py` | put the USB chip back in serial mode (`make prog` does this for you) |
+
+Each build is a normal Radiant project: open `build/m3/am_radio.rdf` in Radiant to look at
+timing, placement or the reports, or launch Synplify Pro from Radiant's Tools menu.
+
+## How the PC link works
+
+The UPduino's FT232H USB chip is wired on the board to FPGA pins 14 and 15, the configuration-flash
+pins. After configuration the FPGA uses them as a 3 Mbaud serial link: audio frames out, tuning
+commands in. Pin 16 (flash chip select) is never driven, and the PC software opens the port with
+DTR off, so the flash stays deselected.
+
+| Signal | UPduino pin | Notes |
+|---|---|---|
+| `clk_12m` | gpio_20 | 12 MHz oscillator (R16) |
+| `comp_in` | gpio_21 | comparator output |
+| `fb_out` | gpio_19 | comparator threshold feedback |
+| `test_tx` | gpio_13 | built-in test transmitter, into the input through 100 kΩ |
+| `audio_out` | gpio_18 | optional sigma-delta audio for a speaker |
+| `pc_tx` / `pc_rx` | 14 / 15 | serial link to the PC, on the board (no wire) |
+| `led_r` / `led_g` / `led_b` | 39 / 40 / 41 | RGB LED |
+
+## Troubleshooting
 
 | Symptom | Check |
 |---|---|
-| `make prog`: "FTDI Port is busy" or "Failed Synchronize MPSSEInterface" | Another program has the board's USB serial port (COM) open: the radio app, a serial terminal, or the Radiant Programmer window. Close it. `make prog` retries these errors 3 times by itself |
-| `make prog`: "Failed to Open FTDI USB port" every time | USB cable and port. The Radiant FTDI driver must be installed. If a Zadig/WinUSB driver was ever installed on the board, revert it in Device Manager |
-| LED doesn't blink at exactly 1 Hz | R16 not shorted, or wrong clock pin |
-| `link_test.py` says LINK ERRORS, or a COM-port write hangs | Run `python scripts/ftdi_reset.py` (Radiant Programmer leaves the USB chip in its programming mode), then try again. No clock (R16) also gives this |
-| `make sim`: "Unable to checkout a license" | `SALT_LICENSE_SERVER` / `LM_LICENSE_FILE` must point at the Radiant license file |
+| Windows doesn't see the board, or it disappears | the UPduino's micro-USB socket can be loose: reseat or wiggle the plug, try another cable and port |
+| `make prog`: "FTDI Port is busy" or "Failed Synchronize MPSSEInterface" | another program has the board's COM port open (the player, a serial terminal, Radiant Programmer). Close it; `make prog` retries these errors 3 times |
+| `make prog`: "Failed to Open FTDI USB port" every time | the Radiant FTDI driver must be installed; if a Zadig/WinUSB driver was ever installed on the board, revert it in Device Manager |
+| `radio.py --probe` says the FPGA always reads 1 | the comparator output isn't reaching gpio_21, U1 isn't powered, or U1 pin 8 (SHDN) isn't grounded |
+| `radio.py --probe` says the inputs are swapped | swap the wires on U1 pins 2 and 3, or run the player with `--fb 1` |
+| `link_test.py` reports errors, or a COM-port write hangs | run `python scripts/ftdi_reset.py`; no clock (R16 open) also causes this |
+| the heartbeat LED doesn't blink at exactly 1 Hz | R16 not shorted |
+| `make sim`: "Unable to checkout a license" | `SALT_LICENSE_SERVER` (Questa 2025) and `LM_LICENSE_FILE` must point at the Radiant license file |
+| stations are weak or noisy | a longer antenna, outdoors and high, a counterpoise wire on the floor, away from LED lamps and chargers; reception is better at night |
 
-## 9. Safety
-
-Never connect anything in this project to mains power. Disconnect long outdoor antennas during
-thunderstorms.
+**Safety:** never connect anything in this project to mains power, and disconnect long outdoor
+antennas during thunderstorms.
 
 ## Repository layout
 
 ```
-rtl/          SystemVerilog design (files.f lists the files in compile order)
-rom/          ROM contents (sin256.hex, generated by scripts/gen_sincos.py)
+rtl/          SystemVerilog design (rtl/files.f lists the files in compile order)
+sim/          Questa testbenches (tb_*.sv) and the audio analysis script
 constraints/  upduino3.pdc (pins, I/O standards, pull-ups), upduino3.sdc (clocks)
-sim/          Questa testbenches (tb_*.sv); logs in sim/out/
-scripts/      build.tcl (Radiant), upduino3.xcf (programmer setup), report.py, program.py,
-              run_sim.py, link_test.py, ftdi_reset.py, pin_diag.py,
-              tuning.py (tuning word for any frequency), gen_sincos.py
-instructions/ the build specification and the wiring PDF
-build/        generated Radiant projects and bitstreams
+scripts/      Radiant build, programming, the PC player (radio.py) and diagnostics
+rom/          the NCO's sine table (generated by scripts/gen_sincos.py)
+instructions/ the build specification, the wiring PDF and the design manual
+docs/images/  images for this README
 ```
+
+## Acknowledgments
+
+The one-bit architecture follows the [1bitSDR](https://github.com/alberto-grl/1bitSDR) project,
+which showed that a comparator and an FPGA are enough for a working AM/SW receiver. This design is an independent implementation in SystemVerilog for the iCE40UP5K.
+
+## License
+
+[MIT](LICENSE)
