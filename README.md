@@ -43,7 +43,7 @@ depends on the sign:
 
 | | |
 |---|---|
-| Reception | on a wire antenna: WLW (700 kHz) and WING (1410 kHz) readable with difficulty, about R3 S2; WHIO (1290 kHz) barely perceptible, R2 S1, below the noise floor |
+| Reception | on a wire antenna: WLW (700 kHz) readable with difficulty, about R2 S2; WING (1410 kHz) and WHIO (1290 kHz) barely perceptible, R1 S1; WONE (980 kHz) and WIZE (1340 kHz) not heard |
 | Simulation | a 1290 kHz AM signal in noise decodes to a 1 kHz tone at 22 dB SNR |
 | PC link | 3 Mbaud, 0 dropped or corrupted frames in testing |
 | FPGA | 2270 LUTs (43 %), 1341 flip-flops, 1 block RAM, 0 DSP blocks; meets 48 MHz at 100 °C |
@@ -85,7 +85,7 @@ free license, GNU Make, and Python 3 with `pip install pyserial numpy sounddevic
 make bit MILESTONE=3            # synthesize, place and route, bitstream (add USE_HSOSC=1 without R16)
 make prog                       # program the board's flash
 python scripts/radio.py --probe # check the comparator wiring
-python scripts/radio.py         # listen; or: python scripts/radio.py 700
+python scripts/radio.py         # listen (starts on 700 kHz); or: python scripts/radio.py 1410
 ```
 
 In the player: **Up/Down** tune 10 kHz, **f** type a frequency, **t** built-in test tone (needs no

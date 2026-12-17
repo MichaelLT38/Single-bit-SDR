@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """UPduino AM radio - PC player. Plays the FPGA's audio on this computer and tunes the radio.
 
-    python scripts/radio.py                 start on 1290 kHz
-    python scripts/radio.py 700             start on 700 kHz
+    python scripts/radio.py                 start on 700 kHz
+    python scripts/radio.py 1410            start on 1410 kHz
     python scripts/radio.py --test          start with the built-in test transmitter on (1 kHz)
     python scripts/radio.py --record a.wav  also save the audio to a WAV file
     python scripts/radio.py --probe         check the comparator front end and exit
@@ -351,7 +351,7 @@ def probe(link):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
-    ap.add_argument("khz", nargs="?", type=int, default=1290)
+    ap.add_argument("khz", nargs="?", type=int, default=700)
     ap.add_argument("--port")
     ap.add_argument("--test", action="store_true", help="turn the test transmitter on")
     ap.add_argument("--record", metavar="WAV", help="also save the audio to this file")
