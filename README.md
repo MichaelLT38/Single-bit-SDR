@@ -43,7 +43,7 @@ depends on the sign:
 
 | | |
 |---|---|
-| Reception | WHIO (1290 kHz) heard on a wire antenna: readable with difficulty, about R3 S2, right at the noise floor. WHIO and WING (1410 kHz) stand out as the strongest carriers in a band scan |
+| Reception | on a wire antenna: WLW (700 kHz) and WING (1410 kHz) readable with difficulty, about R3 S2; WHIO (1290 kHz) barely perceptible, R2 S1, below the noise floor |
 | Simulation | a 1290 kHz AM signal in noise decodes to a 1 kHz tone at 22 dB SNR |
 | PC link | 3 Mbaud, 0 dropped or corrupted frames in testing |
 | FPGA | 2270 LUTs (43 %), 1341 flip-flops, 1 block RAM, 0 DSP blocks; meets 48 MHz at 100 °C |
