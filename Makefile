@@ -40,6 +40,7 @@ sim:
 
 sim-radio:
 	$(PY) scripts/run_sim.py --questa $(QUESTA) --radiant $(RADIANT) tb_radio
+	$(PY) sim/analyze.py
 
 synth: export STAGE = synth
 synth:

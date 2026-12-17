@@ -20,10 +20,10 @@ import sys
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
 # Unit testbenches run by "make sim", in order (section 10 of the build prompt).
-UNIT_TBS = ["tb_reset_gen", "tb_uart"]
+UNIT_TBS = ["tb_reset_gen", "tb_uart", "tb_cic_decim"]
 
 # Testbenches that reach Lattice primitives and need the iCE40UP simulation library.
-NEEDS_ICE40UP = {"tb_radio"}
+NEEDS_ICE40UP = set()  # testbenches that instantiate top.sv would go here
 
 
 def rtl_files():

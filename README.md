@@ -20,8 +20,8 @@ simulated with **Questa**. The full specification is
 | Milestone | What it adds | State |
 |---|---|---|
 | M0 | PLL 12 → 48 MHz, 1 Hz heartbeat on the green LED, PC link echo test | built; board check pending |
-| M1 | 1 kHz test tone streamed to the PC app | not started |
-| M2 | Full receiver + built-in test transmitter (loopback) | not started |
+| M1 | 1 kHz test tone streamed to the PC app | folded into M2 (`radio.py --test`) |
+| M2 | Full receiver + built-in test transmitter (loopback) | built and simulated; needs a working comparator |
 | M3 | Antenna, listen to 1290 kHz | not started |
 | M4 | Tuning from the PC app (buttons optional) | not started |
 | M5 | FIR channel filter, AGC tuning (optional) | not started |
@@ -76,7 +76,20 @@ comparator feedback if the comparator inputs are wired the other way round.
 Each build is a normal Radiant project: open `build/m0/am_radio.rdf` in the Radiant GUI to
 look at timing paths, placement, or the reports.
 
-## 4. What to expect at each milestone
+## 4. Listening on the PC
+
+1. `make bit MILESTONE=3` (add `USE_HSOSC=1` if jumper R16 is not bridged: the board then runs
+   from its internal oscillator, and the app corrects the tuning for it), then `make prog`.
+2. `python scripts/radio.py --probe` checks the comparator wiring and says what is wrong if
+   it is not working.
+3. `python scripts/radio.py` (or `python scripts/radio.py 700` for another station) plays the
+   radio through the PC's speakers. Keys: Up/Down tune 10 kHz, `f` type a frequency, `t` test
+   tone on/off, `+`/`-` volume, `q` quit. `--test` starts with the built-in 1 kHz test
+   transmitter on, which needs no antenna. Needs `pip install sounddevice pyserial numpy`.
+
+Close the app before running `make prog`: they cannot share the USB port.
+
+## 5. What to expect at each milestone
 
 **M0, heartbeat and link.** `make bit MILESTONE=0`, then `make prog`. The RGB LED blinks
 **green**, on for 0.5 s and off for 0.5 s (exactly 1 Hz). To check the rate, count blinks
@@ -87,7 +100,7 @@ it should print `LINK OK`, and the LED flashes blue while it runs.
   `make prog`, `python scripts/pin_diag.py` tells which.
 - If the blink is not green, your board's LED colour order differs: see the pin map below.
 
-## 5. Pin map
+## 6. Pin map
 
 | Signal | UPduino pin | Direction | Notes |
 |---|---|---|---|
@@ -113,7 +126,7 @@ FT232H USB chip, and after configuration the FPGA uses them as a 3 Mbaud serial 
 (flash chip select) and pin 17 are never driven, and the PC software opens the port with DTR
 off, so the flash stays deselected. gpio_35 (PLL input) is deliberately left unused.
 
-## 6. Parts list (for M2 onward)
+## 7. Parts list (for M2 onward)
 
 The full schematic, build steps and header map are in
 [instructions/upduino-am-radio-wiring.pdf](instructions/upduino-am-radio-wiring.pdf).
@@ -137,7 +150,7 @@ audio and tunes the radio.
 
 M1 needs no parts at all: the test tone plays through the PC app.
 
-## 7. Troubleshooting
+## 8. Troubleshooting
 
 | Symptom | Check |
 |---|---|
@@ -147,7 +160,7 @@ M1 needs no parts at all: the test tone plays through the PC app.
 | `link_test.py` says LINK ERRORS, or a COM-port write hangs | Run `python scripts/ftdi_reset.py` (Radiant Programmer leaves the USB chip in its programming mode), then try again. No clock (R16) also gives this |
 | `make sim`: "Unable to checkout a license" | `SALT_LICENSE_SERVER` / `LM_LICENSE_FILE` must point at the Radiant license file |
 
-## 8. Safety
+## 9. Safety
 
 Never connect anything in this project to mains power. Disconnect long outdoor antennas during
 thunderstorms.

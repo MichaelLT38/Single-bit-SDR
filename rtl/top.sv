@@ -4,6 +4,9 @@
 // (the build prompt's section 11), so each hardware checkpoint uses this same file:
 //   0  PLL + heartbeat: the green LED blinks at exactly 1 Hz. The PC link echoes every byte
 //      back (scripts/link_test.py checks it) and flashes the blue LED on traffic.
+//   2-4  the receiver (radio_core): audio streams to the PC app (scripts/radio.py), which also
+//      tunes it. LED: green brightness = carrier level, red = front-end bias wrong (bit density
+//      outside 25..75 %) or audio clipping, blue = test transmitter on.
 //
 // PC link: the UPduino's FT232H USB chip is wired to the FPGA's configuration-flash pins. After
 // configuration the FPGA may use them, and when the PC opens the board's COM port the FT232H
@@ -212,6 +215,53 @@ module top #(
       assign test_tx    = 1'b0;
       assign link_tx_data  = '0;
       assign link_tx_valid = 1'b0;
+    end else begin : g_radio
+      // The receiver. The PC app sends the tuning word; until then DEFAULT_KHZ applies.
+      localparam logic [31:0] DEFAULT_TW = TW_530K + 32'(khz_to_chan(DEFAULT_KHZ)) * STEP_10K;
+      logic [15:0] carrier;
+      logic [7:0] density;
+      logic clip, test_on, audio_valid;
+      logic signed [15:0] audio;
+      logic [31:0] tw;
+
+      // Clock meter: board clocks counted while the PC's serial line is low. The PC times its
+      // 0x00 bytes with the FT232H crystal, so this measures our clock (see pc_link.sv).
+      logic [1:0] meter_rx;
+      logic [23:0] meter;
+      always_ff @(posedge clk) begin
+        meter_rx <= {meter_rx[0], pc_rx};
+        if (!meter_rx[1]) meter <= meter + 1'b1;
+      end
+
+      radio_core #(.DEFAULT_TW(DEFAULT_TW), .FB_INVERT(FB_INVERT)) u_radio (
+          .clk(clk), .rst(rst), .comp_pin(comp_in), .fb_pin(fb_out), .test_pin(test_tx),
+          .audio_pin(audio_out), .test_en(!test_en_n), .meter(meter),
+          .link_rx_data(link_rx_data), .link_rx_valid(link_rx_valid),
+          .link_tx_data(link_tx_data), .link_tx_valid(link_tx_valid),
+          .link_tx_ready(link_tx_ready),
+          .carrier(carrier), .density(density), .clip(clip), .test_on(test_on),
+          .audio(audio), .audio_valid(audio_valid), .tw(tw)
+      );
+
+      // LED. Green: brightness follows log2(carrier level), as an 8-bit PWM duty of 16 per bit.
+      // Red: bit density outside 25..75 % (bias or feedback wiring wrong) or recent clipping.
+      // Blue: test transmitter on.
+      logic [7:0] pwm_count;
+      logic [3:0] level;
+      logic [22:0] clip_hold;  // ~0.17 s hold so a clip is visible; sign bit = expired
+      always_ff @(posedge clk) begin
+        pwm_count <= pwm_count + 1'b1;
+        level     <= 4'd0;
+        for (int k = 0; k < 16; k++) if (carrier[k]) level <= 4'(k);
+        if (rst) clip_hold <= '1;
+        else if (clip) clip_hold <= 23'd8_000_000;
+        else if (!clip_hold[22]) clip_hold <= clip_hold - 1'b1;
+      end
+      assign pwm_g = (pwm_count < {level, 4'b0});
+      assign pwm_r = (density < 8'd64) || (density > 8'd192) || !clip_hold[22];
+      assign pwm_b = test_on;
+      assign pc_tx_diag = 1'b1;
+      assign pc_aux_diag = 1'b0;
     end
   endgenerate
 
